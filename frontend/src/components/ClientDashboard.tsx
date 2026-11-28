@@ -1,6 +1,9 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   Check,
+  ChevronDown,
+  ChevronRight,
   ClipboardList,
   ExternalLink,
   KeyRound,
@@ -8,7 +11,9 @@ import {
   Plus,
   PlusCircle,
   RefreshCw,
+  Sparkles,
   Trash2,
+  UserCheck,
   Wallet,
   X,
 } from "lucide-react";
@@ -76,6 +81,13 @@ export default function ClientDashboard({
   const [walletMsg, setWalletMsg] = useState<string | null>(null);
   const [walletErr, setWalletErr] = useState<string | null>(null);
 
+  const [clientName, setClientName] = useState(profile.name || "");
+  const [clientBio, setClientBio] = useState(profile.bio || "");
+  const [clientAvatar, setClientAvatar] = useState<File | null>(null);
+  const [savingClientProfile, setSavingClientProfile] = useState(false);
+  const [clientProfileMsg, setClientProfileMsg] = useState<string | null>(null);
+  const [clientProfileErr, setClientProfileErr] = useState<string | null>(null);
+
   const [projects, setProjects] = useState<Project[]>([]);
   const [projName, setProjName] = useState("");
   const [projDesc, setProjDesc] = useState("");
@@ -93,6 +105,7 @@ export default function ClientDashboard({
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
   const [reviewProjectId, setReviewProjectId] = useState<string | null>(null);
+  const [openCardIds, setOpenCardIds] = useState<Record<string, boolean>>({});
   const [projectMessages, setProjectMessages] = useState<Record<string, ChatMessage[]>>({});
   const [approvingId, setApprovingId] = useState<string | null>(null);
   const [requestingChangesId, setRequestingChangesId] = useState<string | null>(null);
@@ -130,7 +143,33 @@ export default function ClientDashboard({
 
   useEffect(() => {
     setKaspaAddress(profile.kaspa_address || "");
-  }, [profile.kaspa_address]);
+    setClientName(profile.name || "");
+    setClientBio(profile.bio || "");
+  }, [profile.kaspa_address, profile.name, profile.bio]);
+
+  async function handleSaveClientProfile(e: FormEvent) {
+    e.preventDefault();
+    setSavingClientProfile(true);
+    setClientProfileErr(null);
+    setClientProfileMsg(null);
+    try {
+      const form = new FormData();
+      if (clientName.trim()) form.append("name", clientName.trim());
+      form.append("bio", clientBio);
+      if (clientAvatar) form.append("avatar", clientAvatar);
+      const updated = await apiRequest<UserProfile>("/api/profile", token, {
+        method: "PUT",
+        body: form,
+      });
+      onProfileChange(updated);
+      setClientAvatar(null);
+      setClientProfileMsg("Profile updated!");
+    } catch (err) {
+      setClientProfileErr(err instanceof Error ? err.message : "Failed to update profile");
+    } finally {
+      setSavingClientProfile(false);
+    }
+  }
 
   useEffect(() => {
     if (activeTab === "wallet") loadBalance();
@@ -504,6 +543,81 @@ export default function ClientDashboard({
               <ExternalLink className="h-3.5 w-3.5" />
             </a>
           </Card>
+
+          {/* Client Profile & Avatar */}
+          <Card className="space-y-4 lg:col-span-3">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#49EACB]/15 text-[#49EACB]">
+                <UserCheck className="h-5 w-5" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white">Client Profile</h2>
+                <p className="text-xs text-slate-400">
+                  Update your display name, bio, and profile picture.
+                </p>
+              </div>
+            </div>
+
+            {clientProfileErr && <Banner type="error">{clientProfileErr}</Banner>}
+            {clientProfileMsg && <Banner type="success">{clientProfileMsg}</Banner>}
+
+            <form onSubmit={handleSaveClientProfile} className="grid gap-4 md:grid-cols-2">
+              <div className="flex items-center gap-4 rounded-xl border border-[#1E293B] bg-[#0B0F17] p-3.5 md:col-span-2">
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.name || "Avatar"}
+                    className="h-14 w-14 rounded-full object-cover ring-2 ring-[#49EACB]/40"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#49EACB]/15 text-lg font-black text-[#49EACB] ring-1 ring-[#49EACB]/30">
+                    {(profile.name || profile.email || "C")[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Profile Picture
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setClientAvatar(e.target.files?.[0] || null)}
+                    className="w-full rounded-lg border border-[#1E293B] bg-[#131A26] px-3 py-1.5 text-xs text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#49EACB]/15 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#49EACB]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Display Name
+                </label>
+                <Input
+                  type="text"
+                  placeholder="Your name or organization"
+                  value={clientName}
+                  onChange={(e) => setClientName(e.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Bio / Company Overview
+                </label>
+                <Input
+                  type="text"
+                  placeholder="Building Web3 & AI products on Kaspa..."
+                  value={clientBio}
+                  onChange={(e) => setClientBio(e.target.value)}
+                />
+              </div>
+
+              <div className="md:col-span-2">
+                <Button type="submit" disabled={savingClientProfile}>
+                  {savingClientProfile ? "Saving..." : "Save Profile"}
+                </Button>
+              </div>
+            </form>
+          </Card>
         </div>
       )}
 
@@ -698,32 +812,51 @@ export default function ClientDashboard({
               </form>
             </Card>
 
-            {/* Manage Projects List */}
+            {/* Manage Projects List (active only; completed projects live under Previous Work) */}
             <div className="space-y-4 lg:col-span-7">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
-                  <ClipboardList className="h-5 w-5 text-[#49EACB]" />
-                  <h2 className="text-lg font-bold text-white">
-                    Manage Projects ({projects.length})
-                  </h2>
-                </div>
-                <button
-                  type="button"
-                  onClick={loadProjects}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#49EACB] hover:underline"
-                >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Refresh
-                </button>
-              </div>
+              {(() => {
+                const activeProjects = projects.filter((p) => p.status !== "COMPLETED");
+                const completedCount = projects.length - activeProjects.length;
+                return (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ClipboardList className="h-5 w-5 text-[#49EACB]" />
+                        <h2 className="text-lg font-bold text-white">
+                          Manage Projects ({activeProjects.length})
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        {completedCount > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => onSelectTab("history")}
+                            className="text-xs font-semibold text-slate-400 hover:text-[#49EACB]"
+                          >
+                            {completedCount} completed in Previous Work →
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={loadProjects}
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#49EACB] hover:underline"
+                        >
+                          <RefreshCw className="h-3.5 w-3.5" />
+                          Refresh
+                        </button>
+                      </div>
+                    </div>
 
-              {projects.length === 0 ? (
-                <Card className="py-10 text-center text-sm text-slate-400">
-                  No projects posted yet. Create your first micro-project on the left.
-                </Card>
-              ) : (
-                <div className="space-y-4">
-                  {projects.map((proj) => {
+                    {activeProjects.length === 0 ? (
+                      <Card className="py-10 text-center text-sm text-slate-400">
+                        {completedCount > 0
+                          ? "All projects are completed and moved to Previous Work."
+                          : "No projects posted yet. Create your first micro-project on the left."}
+                      </Card>
+                    ) : (
+                      <div className="space-y-4">
+                        {activeProjects.map((proj) => {
+                    const isCardOpen = Boolean(openCardIds[proj.id]);
                     const isExpanded = expandedProjectId === proj.id;
                     const isReviewOpen = reviewProjectId === proj.id;
                     const apps = applications[proj.id] || [];
@@ -733,23 +866,43 @@ export default function ClientDashboard({
 
                     return (
                       <Card key={proj.id} className="space-y-3.5">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-base font-bold text-white">{proj.name}</h3>
-                            <div className="mt-1 flex items-center gap-2 text-xs text-slate-500">
-                              <span>ID:</span>
-                              <CopyText value={proj.id} truncate={12} />
+                        <div className="flex flex-wrap items-center justify-between gap-3">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setOpenCardIds((prev) => ({
+                                ...prev,
+                                [proj.id]: !prev[proj.id],
+                              }))
+                            }
+                            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
+                          >
+                            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#1E293B] bg-[#0B0F17] text-slate-300">
+                              {isCardOpen ? (
+                                <ChevronDown className="h-4 w-4 text-[#49EACB]" />
+                              ) : (
+                                <ChevronRight className="h-4 w-4" />
+                              )}
+                            </span>
+                            <div className="min-w-0">
+                              <h3 className="truncate text-base font-bold text-white">{proj.name}</h3>
+                              <div className="mt-0.5 flex items-center gap-2 text-xs text-slate-500">
+                                <span>ID:</span>
+                                <CopyText value={proj.id} truncate={12} />
+                              </div>
                             </div>
-                          </div>
+                          </button>
                           <div className="flex items-center gap-2">
                             <Badge>{proj.payment_tkas} TKAS</Badge>
                             <StatusBadge status={proj.status} />
                           </div>
                         </div>
 
-                        <p className="text-sm text-slate-300">
-                          {stripCriteriaFromDescription(proj.description)}
-                        </p>
+                        {isCardOpen && (
+                          <>
+                            <p className="text-sm text-slate-300">
+                              {stripCriteriaFromDescription(proj.description)}
+                            </p>
 
                         {/* Release Criteria Chips */}
                         {projCriteria.length > 0 && (
@@ -864,13 +1017,26 @@ export default function ClientDashboard({
                                   className="space-y-3 rounded-xl border border-[#1E293B] bg-[#0B0F17] p-4"
                                 >
                                   <div className="flex flex-wrap items-center justify-between gap-2">
-                                    <div>
-                                      <strong className="text-sm text-white">
-                                        {app.freelancer_name}
-                                      </strong>
-                                      <span className="ml-2 text-xs text-slate-400">
-                                        {app.freelancer_email}
-                                      </span>
+                                    <div className="flex items-center gap-2.5">
+                                      {app.freelancer_avatar_url ? (
+                                        <img
+                                          src={app.freelancer_avatar_url}
+                                          alt={app.freelancer_name}
+                                          className="h-9 w-9 rounded-full object-cover ring-1 ring-[#49EACB]/40"
+                                        />
+                                      ) : (
+                                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#49EACB]/15 text-xs font-bold text-[#49EACB]">
+                                          {app.freelancer_name[0]?.toUpperCase() || "F"}
+                                        </div>
+                                      )}
+                                      <div>
+                                        <strong className="text-sm text-white">
+                                          {app.freelancer_name}
+                                        </strong>
+                                        <span className="ml-2 text-xs text-slate-400">
+                                          {app.freelancer_email}
+                                        </span>
+                                      </div>
                                     </div>
                                     <StatusBadge status={app.status} />
                                   </div>
@@ -879,6 +1045,52 @@ export default function ClientDashboard({
                                     <p className="text-xs text-slate-400">
                                       Bio: {app.freelancer_bio}
                                     </p>
+                                  )}
+
+                                  {/* Highlighted Skills & AI Junk-File / Suggestions Check */}
+                                  {app.freelancer_skills_analysis && (
+                                    <div className="space-y-2 rounded-lg border border-[#1E293B] bg-[#131A26] p-3 text-xs">
+                                      {app.freelancer_skills_analysis.skills.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="font-semibold text-slate-400">
+                                            Highlighted Skills:
+                                          </span>
+                                          {app.freelancer_skills_analysis.skills.map((skill) => (
+                                            <Badge key={skill}>{skill}</Badge>
+                                          ))}
+                                        </div>
+                                      )}
+
+                                      {app.freelancer_skills_analysis.is_junk_file && (
+                                        <div className="flex items-start gap-2 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-2 text-[#F59E0B]">
+                                          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                                          <div>
+                                            <strong>AI Resume Alert:</strong>{" "}
+                                            {app.freelancer_skills_analysis.junk_reason ||
+                                              "Uploaded file appears to be junk or low-signal."}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {app.freelancer_skills_analysis.suggested_skills.length > 0 && (
+                                        <div className="flex flex-wrap items-center gap-1.5">
+                                          <span className="inline-flex items-center gap-1 font-semibold text-[#8B5CF6]">
+                                            <Sparkles className="h-3 w-3" />
+                                            AI Suggested Skills:
+                                          </span>
+                                          {app.freelancer_skills_analysis.suggested_skills.map(
+                                            (skill) => (
+                                              <span
+                                                key={skill}
+                                                className="rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 px-2 py-0.5 text-[11px] font-semibold text-[#8B5CF6]"
+                                              >
+                                                + {skill}
+                                              </span>
+                                            )
+                                          )}
+                                        </div>
+                                      )}
+                                    </div>
                                   )}
 
                                   {app.freelancer_resume_url && (
@@ -946,11 +1158,16 @@ export default function ClientDashboard({
                             )}
                           </div>
                         )}
+                          </>
+                        )}
                       </Card>
                     );
                   })}
-                </div>
-              )}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           </div>
         </div>

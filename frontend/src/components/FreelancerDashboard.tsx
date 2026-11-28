@@ -1,9 +1,12 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import {
+  AlertTriangle,
   ExternalLink,
   KeyRound,
+  Plus,
   RefreshCw,
   Search,
+  Sparkles,
   Upload,
   UserCheck,
   Wallet,
@@ -36,8 +39,10 @@ export default function FreelancerDashboard({
   onProfileChange,
   onCountsChange,
 }: FreelancerDashboardProps) {
+  const [displayName, setDisplayName] = useState(profile.name || "");
   const [bio, setBio] = useState(profile.bio || "");
   const [resumeFile, setResumeFile] = useState<File | null>(null);
+  const [avatarFile, setAvatarFile] = useState<File | null>(null);
   const [kaspaAddress, setKaspaAddress] = useState(profile.kaspa_address || "");
   const [generatedKey, setGeneratedKey] = useState<string | null>(null);
   const [showGeneratedKey, setShowGeneratedKey] = useState(false);
@@ -105,9 +110,10 @@ export default function FreelancerDashboard({
   }, [token, onCountsChange]);
 
   useEffect(() => {
+    setDisplayName(profile.name || "");
     setBio(profile.bio || "");
     setKaspaAddress(profile.kaspa_address || "");
-  }, [profile.bio, profile.kaspa_address]);
+  }, [profile.name, profile.bio, profile.kaspa_address]);
 
   useEffect(() => {
     if (activeTab === "profile") loadBalance();
@@ -122,8 +128,10 @@ export default function FreelancerDashboard({
     setProfileMsg(null);
     try {
       const form = new FormData();
+      if (displayName.trim()) form.append("name", displayName.trim());
       form.append("bio", bio);
       if (resumeFile) form.append("resume", resumeFile);
+      if (avatarFile) form.append("avatar", avatarFile);
 
       const updated = await apiRequest<UserProfile>("/api/profile", token, {
         method: "PUT",
@@ -131,12 +139,21 @@ export default function FreelancerDashboard({
       });
       onProfileChange(updated);
       setResumeFile(null);
-      setProfileMsg("Profile updated!");
+      setAvatarFile(null);
+      setProfileMsg("Profile updated & skills analyzed!");
     } catch (err) {
       setProfileErr(err instanceof Error ? err.message : "Failed to update profile");
     } finally {
       setSavingProfile(false);
     }
+  }
+
+  function addSuggestedSkillToBio(skill: string) {
+    setBio((prev) => {
+      const clean = prev.trim();
+      if (clean.toLowerCase().includes(skill.toLowerCase())) return prev;
+      return clean ? `${clean}, ${skill}` : `Skills: ${skill}`;
+    });
   }
 
   async function handleSaveKaspaAddress(e: FormEvent) {
@@ -268,6 +285,43 @@ export default function FreelancerDashboard({
             {profileMsg && <Banner type="success">{profileMsg}</Banner>}
 
             <form onSubmit={handleSaveProfile} className="space-y-4">
+              <div className="flex flex-wrap items-center gap-4 rounded-xl border border-[#1E293B] bg-[#0B0F17] p-3.5">
+                {profile.avatar_url ? (
+                  <img
+                    src={profile.avatar_url}
+                    alt={profile.name || "Avatar"}
+                    className="h-14 w-14 rounded-full object-cover ring-2 ring-[#49EACB]/40"
+                  />
+                ) : (
+                  <div className="flex h-14 w-14 items-center justify-center rounded-full bg-[#49EACB]/15 text-lg font-black text-[#49EACB] ring-1 ring-[#49EACB]/30">
+                    {(profile.name || profile.email || "F")[0].toUpperCase()}
+                  </div>
+                )}
+                <div className="min-w-0 flex-1 space-y-1.5">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Profile Picture
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setAvatarFile(e.target.files?.[0] || null)}
+                    className="w-full rounded-lg border border-[#1E293B] bg-[#131A26] px-3 py-1.5 text-xs text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#49EACB]/15 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#49EACB]"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Display Name
+                </label>
+                <Input
+                  type="text"
+                  placeholder="Your name"
+                  value={displayName}
+                  onChange={(e) => setDisplayName(e.target.value)}
+                />
+              </div>
+
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
                   Bio &amp; Skills
@@ -282,7 +336,7 @@ export default function FreelancerDashboard({
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Resume (PDF / DOCX){" "}
+                  Resume (PDF / DOCX / TXT){" "}
                   {profile.resume_url && (
                     <a
                       href={profile.resume_url}
@@ -300,6 +354,58 @@ export default function FreelancerDashboard({
                   className="w-full rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-xs text-slate-300 file:mr-3 file:rounded-md file:border-0 file:bg-[#49EACB]/15 file:px-3 file:py-1 file:text-xs file:font-semibold file:text-[#49EACB]"
                 />
               </div>
+
+              {profile.skills_analysis && (
+                <div className="space-y-3 rounded-xl border border-[#1E293B] bg-[#0B0F17] p-3.5 text-xs">
+                  {profile.skills_analysis.is_junk_file && (
+                    <div className="flex items-start gap-2 rounded-lg border border-[#F59E0B]/40 bg-[#F59E0B]/10 p-2.5 text-[#F59E0B]">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+                      <div>
+                        <strong className="block">AI File Quality Alert</strong>
+                        <span>
+                          {profile.skills_analysis.junk_reason ||
+                            "Uploaded file appears to be junk or low-signal."}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {profile.skills_analysis.skills.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 font-semibold uppercase tracking-wider text-slate-400">
+                        Highlighted Skills
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.skills_analysis.skills.map((skill) => (
+                          <Badge key={skill}>{skill}</Badge>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {profile.skills_analysis.suggested_skills.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 flex items-center gap-1 font-semibold uppercase tracking-wider text-[#8B5CF6]">
+                        <Sparkles className="h-3.5 w-3.5" />
+                        AI Suggested Skills to Add (click to add to bio)
+                      </p>
+                      <div className="flex flex-wrap gap-1.5">
+                        {profile.skills_analysis.suggested_skills.map((skill) => (
+                          <button
+                            key={skill}
+                            type="button"
+                            onClick={() => addSuggestedSkillToBio(skill)}
+                            className="inline-flex items-center gap-1 rounded-full border border-[#8B5CF6]/40 bg-[#8B5CF6]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#8B5CF6] transition hover:bg-[#8B5CF6]/20"
+                          >
+                            <Plus className="h-3 w-3" />
+                            {skill}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
               <Button type="submit" disabled={savingProfile}>
                 {savingProfile ? "Saving..." : "Save Profile"}

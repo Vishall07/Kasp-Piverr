@@ -21,6 +21,7 @@ from app.kaspiverr_models import (
 from app.models import User
 from app.services.ai_verifier import verify_submission_with_orchestrator
 from app.services.kaspa_service import kaspa_service
+from app.services.skill_analyzer import analyze_freelancer_skills
 from app.services.uploads import save_upload
 
 router = APIRouter(prefix="/api", tags=["kaspiverr"])
@@ -74,6 +75,8 @@ def _serialize_profile(profile: UserProfile, user: User) -> dict[str, Any]:
         "role": profile.role,
         "bio": profile.bio,
         "resume_url": profile.resume_url,
+        "avatar_url": profile.avatar_url,
+        "skills_analysis": profile.skills_analysis,
         "kaspa_address": profile.kaspa_address,
         "has_private_key": bool(profile.kaspa_private_key),
         "updated_at": profile.updated_at.isoformat() if profile.updated_at else None,
@@ -214,8 +217,10 @@ async def get_profile(
 @router.put("/profile")
 async def update_profile(
     role: str | None = Form(default=None),
+    name: str | None = Form(default=None),
     bio: str | None = Form(default=None),
     resume: UploadFile | None = File(default=None),
+    avatar: UploadFile | None = File(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
@@ -230,14 +235,26 @@ async def update_profile(
             )
         profile.role = normalized_role
 
+    if name is not None and name.strip():
+        current_user.name = name.strip()
+
     if bio is not None:
         profile.bio = bio.strip()
 
     if resume is not None and resume.filename:
         profile.resume_url = await save_upload(resume, "resumes")
 
+    if avatar is not None and avatar.filename:
+        profile.avatar_url = await save_upload(avatar, "avatars")
+
+    if (bio is not None or (resume is not None and resume.filename)) and (
+        profile.role == "FREELANCER" or profile.bio or profile.resume_url
+    ):
+        profile.skills_analysis = await analyze_freelancer_skills(profile.bio, profile.resume_url)
+
     await db.commit()
     await db.refresh(profile)
+    await db.refresh(current_user)
     return _serialize_profile(profile, current_user)
 
 
@@ -645,7 +662,18 @@ async def list_project_applications(
     )
 
     items = []
+    dirty_profiles = False
     for app_row, freelancer_user, freelancer_profile in res.all():
+        skills_analysis = freelancer_profile.skills_analysis if freelancer_profile else None
+        if freelancer_profile and skills_analysis is None and (
+            freelancer_profile.bio or freelancer_profile.resume_url
+        ):
+            skills_analysis = await analyze_freelancer_skills(
+                freelancer_profile.bio, freelancer_profile.resume_url
+            )
+            freelancer_profile.skills_analysis = skills_analysis
+            dirty_profiles = True
+
         items.append(
             {
                 "id": str(app_row.id),
@@ -657,6 +685,10 @@ async def list_project_applications(
                 "freelancer_resume_url": (
                     freelancer_profile.resume_url if freelancer_profile else None
                 ),
+                "freelancer_avatar_url": (
+                    freelancer_profile.avatar_url if freelancer_profile else None
+                ),
+                "freelancer_skills_analysis": skills_analysis,
                 "freelancer_kaspa_address": (
                     freelancer_profile.kaspa_address if freelancer_profile else None
                 ),
@@ -666,6 +698,8 @@ async def list_project_applications(
                 "created_at": app_row.created_at.isoformat() if app_row.created_at else None,
             }
         )
+    if dirty_profiles:
+        await db.commit()
     return items
 
 

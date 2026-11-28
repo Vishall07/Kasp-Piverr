@@ -22,6 +22,16 @@ export interface CriterionEvaluation {
   reason: string;
 }
 
+export interface SkillsAnalysis {
+  skills: string[];
+  is_junk_file: boolean;
+  junk_reason: string | null;
+  suggested_skills: string[];
+  summary: string;
+  used_llm?: boolean;
+  model?: string | null;
+}
+
 export interface UserProfile {
   user_id: number;
   email: string;
@@ -29,6 +39,8 @@ export interface UserProfile {
   role: UserRole | null;
   bio: string | null;
   resume_url: string | null;
+  avatar_url: string | null;
+  skills_analysis?: SkillsAnalysis | null;
   kaspa_address: string | null;
   has_private_key: boolean;
   updated_at: string | null;
@@ -71,6 +83,8 @@ export interface ProjectApplication {
   freelancer_email: string;
   freelancer_bio: string | null;
   freelancer_resume_url: string | null;
+  freelancer_avatar_url?: string | null;
+  freelancer_skills_analysis?: SkillsAnalysis | null;
   freelancer_kaspa_address: string | null;
   cover_letter: string;
   status: "PENDING" | "ACCEPTED" | "REJECTED";

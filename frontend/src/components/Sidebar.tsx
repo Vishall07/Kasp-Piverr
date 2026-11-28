@@ -59,9 +59,17 @@ export function Sidebar<T extends string>({
       {/* User Identity Card */}
       <div className="mb-5 rounded-xl border border-[#1E293B] bg-[#0B0F17] p-3.5">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#49EACB]/15 text-sm font-black text-[#49EACB] ring-1 ring-[#49EACB]/30">
-            {displayName[0]?.toUpperCase() || "K"}
-          </div>
+          {profile.avatar_url ? (
+            <img
+              src={profile.avatar_url}
+              alt={displayName}
+              className="h-10 w-10 shrink-0 rounded-full object-cover ring-1 ring-[#49EACB]/40"
+            />
+          ) : (
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#49EACB]/15 text-sm font-black text-[#49EACB] ring-1 ring-[#49EACB]/30">
+              {displayName[0]?.toUpperCase() || "K"}
+            </div>
+          )}
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-bold text-white">{displayName}</p>
             <p className="text-[11px] font-medium uppercase tracking-wider text-slate-400">

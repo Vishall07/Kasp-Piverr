@@ -26,6 +26,14 @@ from app.services.uploads import UPLOADS_ROOT
 async def lifespan(_: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+        for stmt in (
+            "ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_url VARCHAR(500)",
+            "ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS skills_analysis JSONB",
+        ):
+            try:
+                await conn.execute(text(stmt))
+            except Exception:
+                pass
     kaspa_connect_task = asyncio.create_task(kaspa_service.connect())
     yield
     if not kaspa_connect_task.done():

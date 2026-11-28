@@ -38,6 +38,8 @@ class UserProfile(Base):
     role: Mapped[str | None] = mapped_column(String(20), nullable=True)  # CLIENT | FREELANCER
     bio: Mapped[str | None] = mapped_column(Text, nullable=True)
     resume_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    avatar_url: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    skills_analysis: Mapped[dict[str, Any] | None] = mapped_column(JSONBType, nullable=True)
     kaspa_address: Mapped[str | None] = mapped_column(String(255), nullable=True)
     kaspa_private_key: Mapped[str | None] = mapped_column(String(255), nullable=True)
     updated_at: Mapped[datetime] = mapped_column(
