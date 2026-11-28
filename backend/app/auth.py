@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+import logging
 
 import bcrypt
 import jwt
@@ -14,6 +15,7 @@ from app.config import settings
 from app.database import get_db
 from app.models import User
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 bearer_scheme = HTTPBearer(auto_error=False)
 
@@ -158,8 +160,10 @@ async def google_auth(payload: GoogleAuthRequest, db: AsyncSession = Depends(get
             payload.credential,
             google_requests.Request(),
             settings.google_client_id,
+            clock_skew_in_seconds=10,
         )
     except ValueError as exc:
+        logger.warning("Google token verification failed: %s", exc)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail=f"Invalid Google token: {exc}",

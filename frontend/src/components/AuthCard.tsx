@@ -20,6 +20,18 @@ interface AuthCardProps {
 
 const GOOGLE_CLIENT_ID = import.meta.env.VITE_GOOGLE_CLIENT_ID?.trim() || "";
 
+async function parseJsonResponse(res: Response): Promise<Record<string, unknown>> {
+  const text = await res.text();
+  if (!text) {
+    return {};
+  }
+  try {
+    return JSON.parse(text) as Record<string, unknown>;
+  } catch {
+    return { detail: text };
+  }
+}
+
 export default function AuthCard({ onSuccess }: AuthCardProps) {
   const [mode, setMode] = useState<"login" | "signup">("login");
   const [name, setName] = useState("");
@@ -44,11 +56,18 @@ export default function AuthCard({ onSuccess }: AuthCardProps) {
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ credential: response.credential }),
         });
-        const data = await res.json();
+        const data = await parseJsonResponse(res);
         if (!res.ok) {
-          throw new Error(data.detail || "Google authentication failed");
+          const detail =
+            typeof data.detail === "string" && data.detail
+              ? data.detail
+              : `Google authentication failed (HTTP ${res.status})`;
+          throw new Error(detail);
         }
-        onSuccess((data as AuthResponse).access_token, (data as AuthResponse).user);
+        onSuccess(
+          (data as unknown as AuthResponse).access_token,
+          (data as unknown as AuthResponse).user
+        );
       } catch (err) {
         setError(err instanceof Error ? err.message : "Google authentication failed");
       } finally {
@@ -130,18 +149,21 @@ export default function AuthCard({ onSuccess }: AuthCardProps) {
         body: JSON.stringify(body),
       });
 
-      const data = await res.json();
+      const data = await parseJsonResponse(res);
       if (!res.ok) {
         const message =
-          typeof data.detail === "string"
+          typeof data.detail === "string" && data.detail
             ? data.detail
             : Array.isArray(data.detail) && data.detail[0]?.msg
-              ? data.detail[0].msg
-              : "Authentication failed";
+              ? String(data.detail[0].msg)
+              : `Authentication failed (HTTP ${res.status})`;
         throw new Error(message);
       }
 
-      onSuccess((data as AuthResponse).access_token, (data as AuthResponse).user);
+      onSuccess(
+        (data as unknown as AuthResponse).access_token,
+        (data as unknown as AuthResponse).user
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
     } finally {

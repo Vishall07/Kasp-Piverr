@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from datetime import datetime
 
@@ -25,8 +26,14 @@ from app.services.uploads import UPLOADS_ROOT
 async def lifespan(_: FastAPI):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
-    await kaspa_service.connect()
+    kaspa_connect_task = asyncio.create_task(kaspa_service.connect())
     yield
+    if not kaspa_connect_task.done():
+        kaspa_connect_task.cancel()
+        try:
+            await kaspa_connect_task
+        except asyncio.CancelledError:
+            pass
     await kaspa_service.disconnect()
     await engine.dispose()
 
