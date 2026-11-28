@@ -987,6 +987,7 @@ export default function ClientDashboard({
                           <div className="border-t border-[#1E293B] pt-3">
                             {review ? (
                               <SubmissionReviewPanel
+                                token={token}
                                 project={proj}
                                 review={review}
                                 approving={approvingId === review.submissionId}

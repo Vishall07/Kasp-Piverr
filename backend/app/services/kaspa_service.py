@@ -1,9 +1,13 @@
 import asyncio
 import logging
+import re
 import secrets
 import time
+from datetime import datetime, timezone
 from decimal import Decimal
 from typing import Any
+
+import requests
 
 #region Kaspa SDK Imports
 
@@ -239,6 +243,56 @@ class KaspaService:
                 "network": self.network_id,
                 "rpc_ping_ms": int((time.perf_counter() - started) * 1000),
                 "error": str(exc),
+            }
+
+    async def verify_transaction_on_tn10(self, tx_hash: str) -> dict[str, Any]:
+        """Verify a transaction hash against the public Kaspa Testnet-10 REST API."""
+        clean_hash = (tx_hash or "").strip()
+        checked_at = datetime.now(timezone.utc).isoformat()
+        explorer_url = f"{EXPLORER_TX_BASE}/{clean_hash}" if clean_hash else EXPLORER_TX_BASE
+
+        is_real_hash = bool(re.fullmatch(r"[0-9a-fA-F]{64}", clean_hash))
+        if not is_real_hash:
+            return {
+                "tx_hash": clean_hash,
+                "verified_on_chain": False,
+                "chain_status": "SIMULATED",
+                "explorer_url": explorer_url,
+                "checked_at": checked_at,
+                "note": "Simulated or non-64-hex transaction ID.",
+            }
+
+        url = f"https://api-tn10.kaspa.org/transactions/{clean_hash}"
+        try:
+            resp = await asyncio.to_thread(requests.get, url, timeout=5)
+            if resp.status_code == 200:
+                payload = resp.json() if resp.content else {}
+                is_accepted = bool(payload.get("is_accepted", True))
+                return {
+                    "tx_hash": clean_hash,
+                    "verified_on_chain": True,
+                    "chain_status": "CONFIRMED_ON_TN10" if is_accepted else "PENDING_OR_UNINDEXED",
+                    "explorer_url": explorer_url,
+                    "checked_at": checked_at,
+                    "accepting_block_hash": payload.get("accepting_block_hash"),
+                    "block_time": payload.get("block_time"),
+                }
+            return {
+                "tx_hash": clean_hash,
+                "verified_on_chain": False,
+                "chain_status": "PENDING_OR_UNINDEXED",
+                "explorer_url": explorer_url,
+                "checked_at": checked_at,
+                "note": f"Explorer API returned HTTP {resp.status_code}.",
+            }
+        except Exception as exc:
+            return {
+                "tx_hash": clean_hash,
+                "verified_on_chain": False,
+                "chain_status": "PENDING_OR_UNINDEXED",
+                "explorer_url": explorer_url,
+                "checked_at": checked_at,
+                "note": f"TN10 API unreachable ({str(exc)[:100]}).",
             }
 
 

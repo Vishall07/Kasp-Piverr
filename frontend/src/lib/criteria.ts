@@ -145,6 +145,10 @@ export interface ParsedSubmissionReview {
   payoutError: string | null;
   txId: string | null;
   explorerUrl: string | null;
+  settlementMode: string | null;
+  fromAddress: string | null;
+  toAddress: string | null;
+  settlementMs: number | null;
   proofHash: string;
   evaluations: CriterionEvaluation[];
   subAgents: SubAgentRun[];
@@ -274,7 +278,13 @@ export function extractSubmissionReview(
     payoutError: typeof verdictMeta.payout_error === "string" ? verdictMeta.payout_error : null,
     txId: typeof payMeta.tx_id === "string" ? payMeta.tx_id : null,
     explorerUrl: typeof payMeta.explorer_url === "string" ? payMeta.explorer_url : null,
-    proofHash,
+    settlementMode: typeof payMeta.settlement_mode === "string" ? payMeta.settlement_mode : null,
+    fromAddress: typeof payMeta.from_address === "string" ? payMeta.from_address : null,
+    toAddress: typeof payMeta.to_address === "string" ? payMeta.to_address : null,
+    settlementMs: typeof payMeta.settlement_ms === "number" ? payMeta.settlement_ms : null,
+    proofHash:
+      (typeof payMeta.submission_proof_hash === "string" ? payMeta.submission_proof_hash : null) ||
+      proofHash,
     evaluations,
     subAgents,
   };

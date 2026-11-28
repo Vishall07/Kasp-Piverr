@@ -13,8 +13,10 @@ import {
 import { Project } from "../lib/api";
 import { ParsedSubmissionReview } from "../lib/criteria";
 import { Badge, Button, CopyText, Textarea, VERDICT_META, VerdictBadge } from "./ui";
+import { PayoutReceiptCard } from "./PayoutReceiptCard";
 
 interface SubmissionReviewPanelProps {
+  token: string;
   project: Project;
   review: ParsedSubmissionReview;
   approving: boolean;
@@ -31,6 +33,7 @@ const PIPELINE_STAGES = [
 ];
 
 export function SubmissionReviewPanel({
+  token,
   project,
   review,
   approving,
@@ -281,7 +284,19 @@ export function SubmissionReviewPanel({
       </div>
 
       {/* Kaspa Settlement Receipt OR Human Feedback + Release Controls */}
-      {isSettled ? (
+      {isSettled && review.txId ? (
+        <PayoutReceiptCard
+          token={token}
+          txId={review.txId}
+          amountTkas={project.payment_tkas}
+          explorerUrl={review.explorerUrl}
+          submissionProofHash={review.proofHash}
+          settlementMode={review.settlementMode}
+          fromAddress={review.fromAddress}
+          toAddress={review.toAddress}
+          settlementMs={review.settlementMs}
+        />
+      ) : isSettled ? (
         <div className="space-y-2 rounded-xl border-2 border-[#49EACB]/60 bg-gradient-to-br from-[#49EACB]/15 via-[#131A26] to-[#10B981]/10 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider text-[#49EACB]">
@@ -290,22 +305,6 @@ export function SubmissionReviewPanel({
             </span>
             <Badge color="#10B981">{project.payment_tkas} TKAS Paid</Badge>
           </div>
-          {review.txId && (
-            <div className="flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-slate-400">TXID:</span>
-              <CopyText value={review.txId} truncate={24} />
-            </div>
-          )}
-          {review.explorerUrl && (
-            <a
-              href={review.explorerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-[#49EACB] hover:underline"
-            >
-              View on Kaspa TN10 Explorer <ExternalLink className="h-3 w-3" />
-            </a>
-          )}
         </div>
       ) : (
         <form onSubmit={handleApproveSubmit} className="space-y-3 border-t border-[#1E293B] pt-3">

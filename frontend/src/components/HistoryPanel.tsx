@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Award, CheckCircle2, ExternalLink, RefreshCw } from "lucide-react";
+import { Award, RefreshCw } from "lucide-react";
 import { apiRequest, HistoryProject, UserRole } from "../lib/api";
-import { Badge, Banner, Button, Card, CopyText } from "./ui";
+import { stripCriteriaFromDescription } from "../lib/criteria";
+import { PayoutReceiptCard } from "./PayoutReceiptCard";
+import { Banner, Button, Card } from "./ui";
 
 interface HistoryPanelProps {
   token: string;
@@ -74,35 +76,23 @@ export default function HistoryPanel({ token, role }: HistoryPanelProps) {
                       : `Client: ${proj.client_name || "Unknown"}`}
                   </p>
                 </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Badge color="#10B981">
-                    <CheckCircle2 className="h-3.5 w-3.5" />
-                    {proj.payment_tkas} TKAS Paid
-                  </Badge>
-                  {proj.explorer_url && (
-                    <a
-                      href={proj.explorer_url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#49EACB]/40 bg-[#49EACB]/10 px-3 py-1 text-xs font-semibold text-[#49EACB] transition hover:bg-[#49EACB]/20"
-                    >
-                      View TX on TN10 Explorer
-                      <ExternalLink className="h-3 w-3" />
-                    </a>
-                  )}
-                </div>
               </div>
 
-              <p className="text-sm text-slate-300">{proj.description}</p>
+              <p className="text-sm text-slate-300">
+                {stripCriteriaFromDescription(proj.description)}
+              </p>
 
-              {proj.tx_id && (
-                <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#1E293B] bg-[#0B0F17] px-3 py-2 text-xs">
-                  <span className="font-semibold uppercase tracking-wider text-slate-500">
-                    TXID
-                  </span>
-                  <CopyText value={proj.tx_id} truncate={24} />
-                </div>
+              {(proj.tx_hash || proj.tx_id) && (
+                <PayoutReceiptCard
+                  token={token}
+                  txId={proj.tx_hash || proj.tx_id || ""}
+                  amountTkas={proj.payment_tkas}
+                  explorerUrl={proj.explorer_url}
+                  submissionProofHash={proj.submission_proof_hash}
+                  settlementMode={proj.settlement_mode}
+                  fromAddress={proj.from_address}
+                  toAddress={proj.to_address}
+                />
               )}
 
               <div className="border-t border-[#1E293B] pt-3">

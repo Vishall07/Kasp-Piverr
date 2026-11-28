@@ -1,3 +1,6 @@
+import hashlib
+import json
+import re
 import uuid
 from decimal import Decimal
 from typing import Any
@@ -47,6 +50,38 @@ class ChatMessageCreate(BaseModel):
     content: str = Field(min_length=1, max_length=5000)
 
 
+class VerifyTxRequest(BaseModel):
+    tx_hash: str = Field(min_length=1, max_length=255)
+
+
+def _compute_payout_proof_hash(
+    project_id: str,
+    submission_id: str | None,
+    ai_outcome: str | None,
+    human_approved: bool,
+    from_address: str,
+    to_address: str,
+    amount_tkas: float,
+) -> str:
+    payload = json.dumps(
+        {
+            "project_id": project_id,
+            "submission_id": submission_id,
+            "ai_outcome": ai_outcome,
+            "human_approved": human_approved,
+            "from_address": from_address,
+            "to_address": to_address,
+            "amount_tkas": amount_tkas,
+        },
+        sort_keys=True,
+    )
+    return "0x" + hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+
+def _infer_settlement_mode(tx_id: str | None) -> str:
+    if tx_id and re.fullmatch(r"[0-9a-fA-F]{64}", tx_id.strip()):
+        return "TN10"
+    return "SIMULATED"
 class FeedbackCreate(BaseModel):
     rating: int = Field(ge=1, le=5)
     comment: str | None = Field(default=None, max_length=2000)
@@ -176,6 +211,17 @@ async def _execute_project_payout(
     if submission is not None:
         submission.human_approved = True
 
+    proof_hash = _compute_payout_proof_hash(
+        project_id=str(project.id),
+        submission_id=str(submission.id) if submission else None,
+        ai_outcome=submission.ai_outcome if submission else None,
+        human_approved=bool(submission.human_approved) if submission else True,
+        from_address=tx_record.from_address,
+        to_address=tx_record.to_address,
+        amount_tkas=float(project.payment_tkas),
+    )
+    settlement_mode = _infer_settlement_mode(tx_record.tx_id)
+
     payment_msg = ChatMessage(
         project_id=project.id,
         sender_id=project.client_id,
@@ -186,9 +232,12 @@ async def _execute_project_payout(
         message_type="PAYMENT",
         metadata_json={
             "tx_id": tx_record.tx_id,
+            "tx_hash": tx_record.tx_id,
             "explorer_url": tx_record.explorer_url,
             "amount_tkas": float(project.payment_tkas),
             "settlement_ms": tx_result.get("settlement_ms"),
+            "settlement_mode": settlement_mode,
+            "submission_proof_hash": proof_hash,
             "from_address": tx_record.from_address,
             "to_address": tx_record.to_address,
             "submission_id": str(submission.id) if submission else None,
@@ -320,6 +369,16 @@ async def generate_kaspa_wallet(
     }
 
 
+@router.post("/kaspa/verify-tx")
+async def verify_kaspa_transaction(
+    payload: VerifyTxRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Query public Kaspa TN10 REST API to verify a transaction hash on-chain."""
+    _ = current_user
+    return await kaspa_service.verify_transaction_on_tn10(payload.tx_hash)
+
+
 @router.get("/kaspa/telemetry")
 async def get_kaspa_telemetry(
     current_user: User = Depends(get_current_user),
@@ -343,12 +402,18 @@ async def get_kaspa_telemetry(
         .limit(50)
     )
     settlement_by_tx: dict[str, int] = {}
+    proof_by_tx: dict[str, str] = {}
+    mode_by_tx: dict[str, str] = {}
     for msg in pay_msgs_res.scalars().all():
         meta = msg.metadata_json or {}
         tx_id = meta.get("tx_id")
         ms = meta.get("settlement_ms")
         if isinstance(tx_id, str) and isinstance(ms, (int, float)):
             settlement_by_tx[tx_id] = int(ms)
+        if isinstance(tx_id, str) and isinstance(meta.get("submission_proof_hash"), str):
+            proof_by_tx[tx_id] = meta["submission_proof_hash"]
+        if isinstance(tx_id, str) and isinstance(meta.get("settlement_mode"), str):
+            mode_by_tx[tx_id] = meta["settlement_mode"]
 
     transactions = [
         {
@@ -359,9 +424,12 @@ async def get_kaspa_telemetry(
             "to_address": tx.to_address,
             "amount_tkas": float(tx.amount_tkas),
             "tx_id": tx.tx_id,
+            "tx_hash": tx.tx_id,
             "explorer_url": tx.explorer_url,
             "status": tx.status,
             "settlement_ms": settlement_by_tx.get(tx.tx_id),
+            "settlement_mode": mode_by_tx.get(tx.tx_id) or _infer_settlement_mode(tx.tx_id),
+            "submission_proof_hash": proof_by_tx.get(tx.tx_id),
             "created_at": tx.created_at.isoformat() if tx.created_at else None,
         }
         for tx, proj_name in rows
@@ -558,6 +626,18 @@ async def project_history(
             for fb, u in fb_res.all()
         ]
 
+        pay_msg = await db.scalar(
+            select(ChatMessage)
+            .where(
+                and_(
+                    ChatMessage.project_id == proj.id,
+                    ChatMessage.message_type == "PAYMENT",
+                )
+            )
+            .order_by(ChatMessage.created_at.desc())
+        )
+        pay_meta = (pay_msg.metadata_json or {}) if pay_msg else {}
+
         history.append(
             _serialize_project(
                 proj,
@@ -567,7 +647,28 @@ async def project_history(
                         (freelancer_user.name or freelancer_user.email) if freelancer_user else None
                     ),
                     "tx_id": tx.tx_id if tx else None,
+                    "tx_hash": tx.tx_id if tx else None,
                     "explorer_url": tx.explorer_url if tx else None,
+                    "from_address": tx.from_address if tx else None,
+                    "to_address": tx.to_address if tx else None,
+                    "settlement_mode": (
+                        pay_meta.get("settlement_mode")
+                        or (_infer_settlement_mode(tx.tx_id) if tx else "SIMULATED")
+                    ),
+                    "submission_proof_hash": pay_meta.get("submission_proof_hash")
+                    or (
+                        _compute_payout_proof_hash(
+                            project_id=str(proj.id),
+                            submission_id=pay_meta.get("submission_id"),
+                            ai_outcome=None,
+                            human_approved=True,
+                            from_address=tx.from_address,
+                            to_address=tx.to_address,
+                            amount_tkas=float(proj.payment_tkas),
+                        )
+                        if tx
+                        else None
+                    ),
                     "paid_at": tx.created_at.isoformat() if tx and tx.created_at else None,
                     "feedback": feedback_list,
                 },

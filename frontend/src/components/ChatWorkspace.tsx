@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { apiRequest, ChatMessage, ChatSummary, FeedbackItem, Project, UserRole } from "../lib/api";
 import { DeliverableSubmissionForm } from "./DeliverableSubmissionForm";
+import { PayoutReceiptCard } from "./PayoutReceiptCard";
 import {
   Badge,
   Banner,
@@ -455,37 +456,40 @@ export default function ChatWorkspace({
                     if (msg.message_type === "PAYMENT") {
                       const explorerUrl =
                         typeof meta.explorer_url === "string" ? meta.explorer_url : null;
-                      const txId = typeof meta.tx_id === "string" ? meta.tx_id : null;
+                      const txId =
+                        (typeof meta.tx_hash === "string" ? meta.tx_hash : null) ||
+                        (typeof meta.tx_id === "string" ? meta.tx_id : null) ||
+                        "";
+                      const amountTkas =
+                        typeof meta.amount_tkas === "number"
+                          ? meta.amount_tkas
+                          : selectedChat.payment_tkas;
+                      const proofHash =
+                        typeof meta.submission_proof_hash === "string"
+                          ? meta.submission_proof_hash
+                          : null;
+                      const settlementMode =
+                        typeof meta.settlement_mode === "string" ? meta.settlement_mode : null;
+                      const fromAddr =
+                        typeof meta.from_address === "string" ? meta.from_address : null;
+                      const toAddr = typeof meta.to_address === "string" ? meta.to_address : null;
+                      const settlementMs =
+                        typeof meta.settlement_ms === "number" ? meta.settlement_ms : null;
+
                       return (
-                        <div
+                        <PayoutReceiptCard
                           key={msg.id}
-                          className="space-y-2.5 rounded-xl border-2 border-[#49EACB]/60 bg-gradient-to-br from-[#49EACB]/15 via-[#131A26] to-[#10B981]/10 p-4"
-                        >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 font-mono text-xs font-bold uppercase tracking-wider text-[#49EACB]">
-                              <CheckCircle2 className="h-4 w-4" />
-                              Kaspa Testnet-10 Payout Confirmed
-                            </span>
-                            <Badge color="#10B981">PAYMENT</Badge>
-                          </div>
-                          <p className="text-sm text-slate-100">{msg.content}</p>
-                          {txId && (
-                            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-[#1E293B] bg-[#0B0F17]/90 px-3 py-2 text-xs">
-                              <span className="font-semibold text-slate-400">TXID</span>
-                              <CopyText value={txId} truncate={24} />
-                            </div>
-                          )}
-                          {explorerUrl && (
-                            <a
-                              href={explorerUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-[#49EACB] hover:underline"
-                            >
-                              View on Kaspa Testnet-10 Explorer <ExternalLink className="h-3 w-3" />
-                            </a>
-                          )}
-                        </div>
+                          token={token}
+                          txId={txId}
+                          amountTkas={amountTkas}
+                          explorerUrl={explorerUrl}
+                          submissionProofHash={proofHash}
+                          settlementMode={settlementMode}
+                          fromAddress={fromAddr}
+                          toAddress={toAddr}
+                          settlementMs={settlementMs}
+                          summaryText={msg.content}
+                        />
                       );
                     }
 

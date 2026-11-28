@@ -131,9 +131,25 @@ export interface FeedbackItem {
 export interface HistoryProject extends Project {
   freelancer_name: string | null;
   tx_id: string | null;
+  tx_hash?: string | null;
   explorer_url: string | null;
+  from_address?: string | null;
+  to_address?: string | null;
+  settlement_mode?: "TN10" | "SIMULATED" | string;
+  submission_proof_hash?: string | null;
   paid_at: string | null;
   feedback: FeedbackItem[];
+}
+
+export interface ChainVerificationResult {
+  tx_hash: string;
+  verified_on_chain: boolean;
+  chain_status: "CONFIRMED_ON_TN10" | "PENDING_OR_UNINDEXED" | "SIMULATED" | string;
+  explorer_url: string;
+  checked_at: string;
+  accepting_block_hash?: string | null;
+  block_time?: number | null;
+  note?: string;
 }
 
 export interface KaspaTelemetryTransaction {
@@ -144,9 +160,12 @@ export interface KaspaTelemetryTransaction {
   to_address: string;
   amount_tkas: number;
   tx_id: string;
+  tx_hash?: string;
   explorer_url: string;
   status: string;
   settlement_ms: number | null;
+  settlement_mode?: string;
+  submission_proof_hash?: string | null;
   created_at: string | null;
 }
 
@@ -191,4 +210,14 @@ export async function apiRequest<T>(
     throw new Error(detail);
   }
   return data as T;
+}
+
+export async function verifyTxOnTn10(
+  token: string,
+  txHash: string
+): Promise<ChainVerificationResult> {
+  return apiRequest<ChainVerificationResult>("/api/kaspa/verify-tx", token, {
+    method: "POST",
+    body: JSON.stringify({ tx_hash: txHash }),
+  });
 }
