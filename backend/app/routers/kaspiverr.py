@@ -185,6 +185,7 @@ async def _execute_project_payout(
             "tx_id": tx_record.tx_id,
             "explorer_url": tx_record.explorer_url,
             "amount_tkas": float(project.payment_tkas),
+            "settlement_ms": tx_result.get("settlement_ms"),
             "from_address": tx_record.from_address,
             "to_address": tx_record.to_address,
             "submission_id": str(submission.id) if submission else None,
@@ -299,6 +300,59 @@ async def generate_kaspa_wallet(
     return {
         **_serialize_profile(profile, current_user),
         "generated_private_key": wallet["kaspa_private_key"],
+    }
+
+
+@router.get("/kaspa/telemetry")
+async def get_kaspa_telemetry(
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """Return live Kaspa TN10 network telemetry and recent payment settlement timings."""
+    network = await kaspa_service.get_network_telemetry()
+
+    tx_res = await db.execute(
+        select(Transaction, Project.name)
+        .join(Project, Transaction.project_id == Project.id)
+        .order_by(Transaction.created_at.desc())
+        .limit(20)
+    )
+    rows = tx_res.all()
+
+    pay_msgs_res = await db.execute(
+        select(ChatMessage)
+        .where(ChatMessage.message_type == "PAYMENT")
+        .order_by(ChatMessage.created_at.desc())
+        .limit(50)
+    )
+    settlement_by_tx: dict[str, int] = {}
+    for msg in pay_msgs_res.scalars().all():
+        meta = msg.metadata_json or {}
+        tx_id = meta.get("tx_id")
+        ms = meta.get("settlement_ms")
+        if isinstance(tx_id, str) and isinstance(ms, (int, float)):
+            settlement_by_tx[tx_id] = int(ms)
+
+    transactions = [
+        {
+            "id": str(tx.id),
+            "project_id": str(tx.project_id),
+            "project_name": proj_name,
+            "from_address": tx.from_address,
+            "to_address": tx.to_address,
+            "amount_tkas": float(tx.amount_tkas),
+            "tx_id": tx.tx_id,
+            "explorer_url": tx.explorer_url,
+            "status": tx.status,
+            "settlement_ms": settlement_by_tx.get(tx.tx_id),
+            "created_at": tx.created_at.isoformat() if tx.created_at else None,
+        }
+        for tx, proj_name in rows
+    ]
+
+    return {
+        "network": network,
+        "transactions": transactions,
     }
 
 

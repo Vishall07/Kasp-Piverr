@@ -1,4 +1,5 @@
 import {
+  Activity,
   Award,
   ClipboardList,
   MessageSquare,
@@ -15,18 +16,22 @@ export interface SidebarNavItem<T extends string = string> {
   Icon: typeof Wallet;
 }
 
-export const CLIENT_NAV: SidebarNavItem<"wallet" | "projects" | "chat" | "history">[] = [
+export const CLIENT_NAV: SidebarNavItem<"wallet" | "projects" | "chat" | "telemetry" | "history">[] = [
   { id: "wallet", label: "Connect Kaspa Account", Icon: Wallet },
   { id: "projects", label: "Add & Manage Projects", Icon: ClipboardList },
   { id: "chat", label: "Chat", Icon: MessageSquare },
+  { id: "telemetry", label: "Kaspa Live Graph", Icon: Activity },
   { id: "history", label: "Previous Work", Icon: Award },
 ];
 
-export const FREELANCER_NAV: SidebarNavItem<"profile" | "find" | "submit" | "chat" | "history">[] = [
+export const FREELANCER_NAV: SidebarNavItem<
+  "profile" | "find" | "submit" | "chat" | "telemetry" | "history"
+>[] = [
   { id: "profile", label: "Profile & Kaspa", Icon: Wallet },
   { id: "find", label: "Find Work", Icon: Search },
   { id: "submit", label: "Submit Deliverable", Icon: Upload },
   { id: "chat", label: "Chat", Icon: MessageSquare },
+  { id: "telemetry", label: "Kaspa Live Graph", Icon: Activity },
   { id: "history", label: "Previous Projects", Icon: ShieldCheck },
 ];
 

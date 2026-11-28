@@ -31,6 +31,7 @@ import {
 } from "../lib/criteria";
 import ChatWorkspace from "./ChatWorkspace";
 import HistoryPanel from "./HistoryPanel";
+import KaspaTelemetryPanel from "./KaspaTelemetryPanel";
 import { SubmissionReviewPanel } from "./SubmissionReviewPanel";
 import {
   Badge,
@@ -44,7 +45,7 @@ import {
   Textarea,
 } from "./ui";
 
-export type ClientTab = "wallet" | "projects" | "chat" | "history";
+export type ClientTab = "wallet" | "projects" | "chat" | "telemetry" | "history";
 
 interface ClientDashboardProps {
   token: string;
@@ -81,9 +82,7 @@ export default function ClientDashboard({
   const [projLink, setProjLink] = useState("");
   const [projPayment, setProjPayment] = useState("10");
   const [projFile, setProjFile] = useState<File | null>(null);
-  const [criteria, setCriteria] = useState<DeliverableCriterion[]>(() =>
-    PRESET_CRITERIA.slice(0, 3).map((c, idx) => ({ ...c, id: `preset-${idx}` }))
-  );
+  const [criteria, setCriteria] = useState<DeliverableCriterion[]>([]);
   const [customCriterion, setCustomCriterion] = useState("");
   const [creatingProj, setCreatingProj] = useState(false);
   const [projErr, setProjErr] = useState<string | null>(null);
@@ -247,6 +246,8 @@ export default function ClientDashboard({
       setProjLink("");
       setProjPayment("10");
       setProjFile(null);
+      setCriteria([]);
+      setCustomCriterion("");
       setProjMsg("Project published with deliverable release criteria.");
       await loadProjects();
     } catch (err) {
@@ -963,6 +964,8 @@ export default function ClientDashboard({
           initialProjectId={chatProjectId}
         />
       )}
+
+      {activeTab === "telemetry" && <KaspaTelemetryPanel token={token} />}
 
       {activeTab === "history" && <HistoryPanel token={token} role="CLIENT" />}
     </div>

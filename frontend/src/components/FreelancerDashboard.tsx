@@ -14,9 +14,10 @@ import { extractProjectCriteria, stripCriteriaFromDescription } from "../lib/cri
 import ChatWorkspace from "./ChatWorkspace";
 import { DeliverableSubmissionForm } from "./DeliverableSubmissionForm";
 import HistoryPanel from "./HistoryPanel";
+import KaspaTelemetryPanel from "./KaspaTelemetryPanel";
 import { Badge, Banner, Button, Card, Input, StatusBadge, Textarea } from "./ui";
 
-export type FreelancerTab = "profile" | "find" | "submit" | "chat" | "history";
+export type FreelancerTab = "profile" | "find" | "submit" | "chat" | "telemetry" | "history";
 
 interface FreelancerDashboardProps {
   token: string;
@@ -631,6 +632,8 @@ export default function FreelancerDashboard({
       {activeTab === "chat" && (
         <ChatWorkspace token={token} currentUserId={profile.user_id} role="FREELANCER" />
       )}
+
+      {activeTab === "telemetry" && <KaspaTelemetryPanel token={token} />}
 
       {activeTab === "history" && <HistoryPanel token={token} role="FREELANCER" />}
 

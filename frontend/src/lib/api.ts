@@ -122,6 +122,34 @@ export interface HistoryProject extends Project {
   feedback: FeedbackItem[];
 }
 
+export interface KaspaTelemetryTransaction {
+  id: string;
+  project_id: string;
+  project_name: string;
+  from_address: string;
+  to_address: string;
+  amount_tkas: number;
+  tx_id: string;
+  explorer_url: string;
+  status: string;
+  settlement_ms: number | null;
+  created_at: string | null;
+}
+
+export interface KaspaTelemetry {
+  network: {
+    connected: boolean;
+    network: string;
+    rpc_ping_ms: number;
+    block_count?: number | null;
+    header_count?: number | null;
+    virtual_daa_score?: number | null;
+    difficulty?: number | null;
+    error?: string;
+  };
+  transactions: KaspaTelemetryTransaction[];
+}
+
 export async function apiRequest<T>(
   path: string,
   token: string,

@@ -63,7 +63,7 @@ export function extractProjectCriteria(project?: Partial<Project> | null): Deliv
   if (Array.isArray(project.deliverable_criteria) && project.deliverable_criteria.length > 0) {
     return project.deliverable_criteria;
   }
-  const desc = project.description || "";
+  const desc = (project.description || "").replace(/\r\n/g, "\n");
   const idx = desc.indexOf(CRITERIA_MARKER);
   if (idx >= 0) {
     const block = desc.slice(idx + CRITERIA_MARKER.length).trim();
@@ -92,7 +92,7 @@ export function extractProjectCriteria(project?: Partial<Project> | null): Deliv
       artifact_type: inferArtifactType(label),
     }));
   }
-  return PRESET_CRITERIA.map((c, i) => ({ ...c, id: `default-${i}` }));
+  return [];
 }
 
 export function inferArtifactType(label: string): DeliverableArtifactKey {

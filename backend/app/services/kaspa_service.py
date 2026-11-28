@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import secrets
+import time
 from decimal import Decimal
 from typing import Any
 
@@ -74,12 +75,29 @@ class KaspaService:
     async def _ensure_connected(self) -> None:
         if not KASPA_SDK_AVAILABLE:
             raise RuntimeError("Kaspa Python SDK (`kaspa`) is not installed in this environment.")
-        if not self._connected or self.client is None:
+        is_conn_attr = getattr(self.client, "is_connected", None) if self.client is not None else False
+        client_alive = is_conn_attr() if callable(is_conn_attr) else bool(is_conn_attr) if is_conn_attr is not None else True
+        if not self._connected or self.client is None or not client_alive:
+            self._connected = False
+            self.client = None
             ok = await self.connect()
             if not ok:
                 raise RuntimeError(
                     f"Unable to connect to Kaspa {self.network_id} public RPC nodes."
                 )
+
+    async def _reconnect(self) -> None:
+        await self.disconnect()
+        ok = await self.connect()
+        if not ok:
+            raise RuntimeError(
+                f"Unable to reconnect to Kaspa {self.network_id} public RPC nodes."
+            )
+
+    @staticmethod
+    def _is_ws_disconnect(exc: Exception) -> bool:
+        msg = str(exc).lower()
+        return "websocket" in msg or "not connected" in msg or "closed" in msg
 
     def generate_wallet(self) -> dict[str, str]:
         """Generate a fresh Testnet-10 private key and kaspatest:... address."""
@@ -103,7 +121,14 @@ class KaspaService:
     async def get_balance(self, address: str) -> dict[str, Any]:
         """Fetch live Testnet-10 balance (in TKAS) and UTXO count for an address."""
         await self._ensure_connected()
-        resp = await self.client.get_utxos_by_addresses({"addresses": [address]})
+        try:
+            resp = await self.client.get_utxos_by_addresses({"addresses": [address]})
+        except Exception as exc:
+            if self._is_ws_disconnect(exc):
+                await self._reconnect()
+                resp = await self.client.get_utxos_by_addresses({"addresses": [address]})
+            else:
+                raise
         entries = resp.get("entries", []) if isinstance(resp, dict) else []
 
         total_sompi = 0
@@ -138,7 +163,14 @@ class KaspaService:
         amount_sompi = int((amount_dec * SOMPI_PER_KAS).to_integral_value())
 
         async with self._tx_lock:
-            utxo_resp = await self.client.get_utxos_by_addresses({"addresses": [sender_address]})
+            try:
+                utxo_resp = await self.client.get_utxos_by_addresses({"addresses": [sender_address]})
+            except Exception as exc:
+                if self._is_ws_disconnect(exc):
+                    await self._reconnect()
+                    utxo_resp = await self.client.get_utxos_by_addresses({"addresses": [sender_address]})
+                else:
+                    raise
             entries = utxo_resp.get("entries", []) if isinstance(utxo_resp, dict) else []
             if not entries:
                 raise ValueError(
@@ -160,15 +192,53 @@ class KaspaService:
             if not pending_list:
                 raise RuntimeError("Kaspa SDK returned no pending transactions to submit.")
 
+            started = time.perf_counter()
             last_tx_id = ""
             for pending in pending_list:
                 pending.sign([priv])
                 last_tx_id = str(await pending.submit(self.client))
+            settlement_ms = int((time.perf_counter() - started) * 1000)
 
             explorer_url = f"{EXPLORER_TX_BASE}/{last_tx_id}"
             return {
                 "tx_id": last_tx_id,
                 "explorer_url": explorer_url,
+                "settlement_ms": settlement_ms,
+            }
+
+    async def get_network_telemetry(self) -> dict[str, Any]:
+        """Measure live Kaspa Testnet-10 RPC latency and fetch BlockDAG metrics."""
+        started = time.perf_counter()
+        try:
+            await self._ensure_connected()
+            dag_info: dict[str, Any] = {}
+            if hasattr(self.client, "get_block_dag_info"):
+                try:
+                    raw = await self.client.get_block_dag_info({})
+                except Exception as exc:
+                    if self._is_ws_disconnect(exc):
+                        await self._reconnect()
+                        raw = await self.client.get_block_dag_info({})
+                    else:
+                        raise
+                if isinstance(raw, dict):
+                    dag_info = raw
+            rpc_ping_ms = int((time.perf_counter() - started) * 1000)
+            return {
+                "connected": True,
+                "network": self.network_id,
+                "rpc_ping_ms": rpc_ping_ms,
+                "block_count": dag_info.get("blockCount"),
+                "header_count": dag_info.get("headerCount"),
+                "virtual_daa_score": dag_info.get("virtualDaaScore"),
+                "difficulty": dag_info.get("difficulty"),
+            }
+        except Exception as exc:
+            return {
+                "connected": False,
+                "network": self.network_id,
+                "rpc_ping_ms": int((time.perf_counter() - started) * 1000),
+                "error": str(exc),
             }
 
 
