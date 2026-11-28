@@ -230,26 +230,17 @@ async def verify_submission_with_orchestrator(
             "one or more required deliverables are missing or incomplete."
         )
 
-    sub_agents = [
-        {
-            "role": "Sub-Agent A · Draft/Classify",
-            "budget_share": "10%",
-            "est_cost_usd": "$0.01",
-            **sub_a_meta,
-        },
-        {
-            "role": "Sub-Agent B · Criteria Verify",
-            "budget_share": "30%",
-            "est_cost_usd": "$0.06",
-            **sub_b_meta,
-        },
-        {
-            "role": "Sub-Agent C · Verify/Reason",
-            "budget_share": "60%",
-            "est_cost_usd": "$0.18",
-            **sub_c_meta,
-        },
+    raw_agents = [
+        {"role": "Sub-Agent A · Draft/Classify", **sub_a_meta},
+        {"role": "Sub-Agent B · Criteria Verify", **sub_b_meta},
+        {"role": "Sub-Agent C · Verify/Reason", **sub_c_meta},
     ]
+    total_tokens_all = sum(int(a.get("total_tokens") or 0) for a in raw_agents)
+    sub_agents = []
+    for a in raw_agents:
+        t = int(a.get("total_tokens") or 0)
+        share_pct = round((t / total_tokens_all) * 100) if total_tokens_all > 0 else 0
+        sub_agents.append({**a, "token_share_pct": share_pct})
 
     return AIVerificationResult(
         outcome=outcome,

@@ -869,12 +869,17 @@ export default function ClientDashboard({
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <button
                             type="button"
-                            onClick={() =>
+                            onClick={() => {
+                              const next = !isCardOpen;
                               setOpenCardIds((prev) => ({
                                 ...prev,
-                                [proj.id]: !prev[proj.id],
-                              }))
-                            }
+                                [proj.id]: next,
+                              }));
+                              if (next && proj.status !== "OPEN") {
+                                setReviewProjectId(proj.id);
+                                loadProjectMessages(proj.id);
+                              }
+                            }}
                             className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
                           >
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#1E293B] bg-[#0B0F17] text-slate-300">

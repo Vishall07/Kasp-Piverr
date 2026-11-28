@@ -102,18 +102,28 @@ export function SubmissionReviewPanel({
           </p>
           <div className="grid gap-2 sm:grid-cols-3">
             {review.subAgents.map((agent, idx) => {
-              const fallbackCost = idx === 0 ? "$0.01" : idx === 1 ? "$0.06" : "$0.18";
-              const costLabel = agent.est_cost_usd || fallbackCost;
+              const totalTok = agent.total_tokens ?? 0;
+              const hasCost = typeof agent.cost_usd === "number" && agent.cost_usd > 0;
+              const pillText =
+                totalTok > 0
+                  ? `${totalTok} tok${
+                      typeof agent.token_share_pct === "number" ? ` · ${agent.token_share_pct}%` : ""
+                    }${hasCost ? ` · $${agent.cost_usd!.toFixed(4)}` : ""}`
+                  : "0 tok (fallback)";
               return (
                 <div
                   key={idx}
                   className="rounded-lg border border-[#1E293B] bg-[#131A26] px-3 py-2 text-xs"
+                  title={
+                    totalTok > 0
+                      ? `Prompt: ${agent.prompt_tokens ?? 0} tok · Completion: ${agent.completion_tokens ?? 0} tok`
+                      : "Deterministic fallback (no tokens used)"
+                  }
                 >
                   <div className="flex items-center justify-between gap-2">
                     <span className="truncate font-semibold text-slate-200">{agent.role}</span>
-                    <span className="rounded-full border border-[#49EACB]/30 bg-[#49EACB]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#49EACB]">
-                      {costLabel}
-                      {agent.budget_share ? ` · ${agent.budget_share}` : ""}
+                    <span className="shrink-0 rounded-full border border-[#49EACB]/30 bg-[#49EACB]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#49EACB]">
+                      {pillText}
                     </span>
                   </div>
                   <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[11px]">

@@ -92,33 +92,76 @@ def _select_provider() -> tuple[str, str] | None:
     return None
 
 
+def _extract_usage(provider: str, data: dict[str, Any]) -> dict[str, Any]:
+    """Extract live token consumption (and cost if reported) from provider JSON."""
+    if provider in _OPENAI_COMPAT_URLS:
+        usage = data.get("usage") or {}
+        prompt_t = int(usage.get("prompt_tokens") or 0)
+        comp_t = int(usage.get("completion_tokens") or 0)
+        total_t = int(usage.get("total_tokens") or (prompt_t + comp_t))
+        raw_cost = usage.get("cost")
+        cost_usd = float(raw_cost) if isinstance(raw_cost, (int, float)) else None
+        return {
+            "prompt_tokens": prompt_t,
+            "completion_tokens": comp_t,
+            "total_tokens": total_t,
+            "cost_usd": cost_usd,
+        }
+    if provider == "anthropic":
+        usage = data.get("usage") or {}
+        prompt_t = int(usage.get("input_tokens") or 0)
+        comp_t = int(usage.get("output_tokens") or 0)
+        return {
+            "prompt_tokens": prompt_t,
+            "completion_tokens": comp_t,
+            "total_tokens": prompt_t + comp_t,
+            "cost_usd": None,
+        }
+    if provider == "gemini":
+        usage = data.get("usageMetadata") or {}
+        prompt_t = int(usage.get("promptTokenCount") or 0)
+        comp_t = int(usage.get("candidatesTokenCount") or 0)
+        total_t = int(usage.get("totalTokenCount") or (prompt_t + comp_t))
+        return {
+            "prompt_tokens": prompt_t,
+            "completion_tokens": comp_t,
+            "total_tokens": total_t,
+            "cost_usd": None,
+        }
+    return {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": None}
+
+
 def _call_provider_sync(
     provider: str,
     api_key: str,
     model: str,
     system_prompt: str,
     user_prompt: str,
-) -> dict[str, Any] | None:
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     if provider in _OPENAI_COMPAT_URLS:
+        body: dict[str, Any] = {
+            "model": model,
+            "temperature": 0.1,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+        if provider == "openrouter":
+            body["usage"] = {"include": True}
         resp = requests.post(
             _OPENAI_COMPAT_URLS[provider],
             headers={
                 "Authorization": f"Bearer {api_key}",
                 "Content-Type": "application/json",
             },
-            json={
-                "model": model,
-                "temperature": 0.1,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": user_prompt},
-                ],
-            },
+            json=body,
             timeout=25,
         )
         resp.raise_for_status()
-        content = resp.json()["choices"][0]["message"]["content"]
-        return _extract_json(content)
+        payload = resp.json()
+        content = payload["choices"][0]["message"]["content"]
+        return _extract_json(content), _extract_usage(provider, payload)
 
     if provider == "anthropic":
         resp = requests.post(
@@ -137,9 +180,10 @@ def _call_provider_sync(
             timeout=25,
         )
         resp.raise_for_status()
-        blocks = resp.json().get("content", [])
+        payload = resp.json()
+        blocks = payload.get("content", [])
         text = "\n".join(b.get("text", "") for b in blocks if isinstance(b, dict))
-        return _extract_json(text)
+        return _extract_json(text), _extract_usage(provider, payload)
 
     if provider == "gemini":
         resp = requests.post(
@@ -157,12 +201,13 @@ def _call_provider_sync(
             timeout=25,
         )
         resp.raise_for_status()
-        candidates = resp.json().get("candidates", [])
+        payload = resp.json()
+        candidates = payload.get("candidates", [])
         parts = candidates[0]["content"]["parts"] if candidates else []
         text = "\n".join(p.get("text", "") for p in parts if isinstance(p, dict))
-        return _extract_json(text)
+        return _extract_json(text), _extract_usage(provider, payload)
 
-    return None
+    return None, {"prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "cost_usd": None}
 
 
 async def run_subagent_json(
@@ -178,13 +223,17 @@ async def run_subagent_json(
             "model": f"deterministic-{tier}",
             "used_llm": False,
             "latency_ms": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "total_tokens": 0,
+            "cost_usd": None,
         }
 
     provider, api_key = selected
     model = _PROVIDER_MODELS.get(provider, {}).get(tier, "default")
     started = time.perf_counter()
     try:
-        result = await asyncio.to_thread(
+        result, usage = await asyncio.to_thread(
             _call_provider_sync, provider, api_key, model, system_prompt, user_prompt
         )
         latency_ms = int((time.perf_counter() - started) * 1000)
@@ -194,6 +243,7 @@ async def run_subagent_json(
                 "model": model,
                 "used_llm": True,
                 "latency_ms": latency_ms,
+                **usage,
             }
     except Exception as exc:
         logger.warning("LLM router (%s/%s) failed, using deterministic fallback: %s", provider, model, exc)
@@ -204,4 +254,8 @@ async def run_subagent_json(
         "model": f"fallback-{tier}",
         "used_llm": False,
         "latency_ms": latency_ms,
+        "prompt_tokens": 0,
+        "completion_tokens": 0,
+        "total_tokens": 0,
+        "cost_usd": None,
     }

@@ -126,8 +126,11 @@ export interface SubAgentRun {
   role: string;
   provider: string;
   model: string;
-  budget_share?: string;
-  est_cost_usd?: string;
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  cost_usd?: number | null;
+  token_share_pct?: number;
   latency_ms?: number;
   used_llm?: boolean;
 }
