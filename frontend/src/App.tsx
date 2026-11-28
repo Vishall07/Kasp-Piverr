@@ -53,8 +53,11 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="auth-wrapper">
-        <p className="muted">Checking session...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F17] px-4 text-slate-300">
+        <div className="flex items-center gap-3 rounded-xl border border-[#1E293B] bg-[#131A26] px-5 py-3 text-sm">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#49EACB]" />
+          Checking session...
+        </div>
       </div>
     );
   }

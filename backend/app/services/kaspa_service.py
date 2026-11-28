@@ -30,7 +30,7 @@ SOMPI_PER_KAS = Decimal("100000000")
 NETWORK_ID = "testnet-10"
 EXPLORER_TX_BASE = "https://explorer-tn10.kaspa.org/txs"
 
-#region Kaspa Testnet-10 Service
+#region Kaspa Tesdocker compose up -d --build -Vtnet-10 Service
 
 
 class KaspaService:

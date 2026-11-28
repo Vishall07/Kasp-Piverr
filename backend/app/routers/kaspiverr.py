@@ -19,7 +19,7 @@ from app.kaspiverr_models import (
     UserProfile,
 )
 from app.models import User
-from app.services.ai_verifier import simulate_ai_verification
+from app.services.ai_verifier import verify_submission_with_orchestrator
 from app.services.kaspa_service import kaspa_service
 from app.services.uploads import save_upload
 
@@ -735,6 +735,7 @@ async def list_chats(
             {
                 "project_id": str(proj.id),
                 "project_name": proj.name,
+                "project_description": proj.description,
                 "project_status": proj.status,
                 "payment_tkas": float(proj.payment_tkas),
                 "my_role_in_project": "CLIENT" if proj.client_id == current_user.id else "FREELANCER",
@@ -832,6 +833,10 @@ async def submit_project_work(
     project_id: uuid.UUID,
     link: str | None = Form(default=None),
     comments: str | None = Form(default=None),
+    test_link: str | None = Form(default=None),
+    video_link: str | None = Form(default=None),
+    build_filename: str | None = Form(default=None),
+    selected_criteria: str | None = Form(default=None),
     file: UploadFile | None = File(default=None),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -853,24 +858,39 @@ async def submit_project_work(
         file_url = await save_upload(file, "submissions")
 
     clean_link = link.strip() if link and link.strip() else None
+    clean_test_link = test_link.strip() if test_link and test_link.strip() else clean_link
+    clean_video_link = video_link.strip() if video_link and video_link.strip() else None
+    clean_build_filename = build_filename.strip() if build_filename and build_filename.strip() else None
     clean_comments = comments.strip() if comments and comments.strip() else None
 
-    if not (clean_link or clean_comments or file_url):
+    if not (clean_link or clean_test_link or clean_video_link or clean_comments or file_url):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Provide at least a link, comments, or file upload",
         )
 
-    # 1. Run isolated simulated AI verification
-    ai_result = simulate_ai_verification(
-        {"link": clean_link, "comments": clean_comments, "file_url": file_url}
+    # 1. Run orchestrated 3-sub-agent LLM verification (with deterministic fallback)
+    ai_result = await verify_submission_with_orchestrator(
+        project_id=str(project.id),
+        project_name=project.name,
+        project_description=project.description,
+        payment_tkas=float(project.payment_tkas),
+        submission={
+            "link": clean_link,
+            "test_link": clean_test_link,
+            "video_link": clean_video_link,
+            "build_filename": clean_build_filename,
+            "comments": clean_comments,
+            "file_url": file_url,
+            "selected_criteria": selected_criteria,
+        },
     )
 
     # 2. Save submission
     submission = Submission(
         project_id=project.id,
         freelancer_id=current_user.id,
-        link=clean_link,
+        link=clean_test_link or clean_link,
         comments=clean_comments,
         file_url=file_url,
         ai_outcome=ai_result.outcome,
@@ -887,9 +907,13 @@ async def submit_project_work(
         message_type="SUBMISSION",
         metadata_json={
             "submission_id": str(submission.id),
-            "link": clean_link,
+            "link": clean_test_link or clean_link,
+            "test_link": clean_test_link,
+            "video_link": clean_video_link,
+            "build_filename": clean_build_filename,
             "file_url": file_url,
             "comments": clean_comments,
+            "submission_proof_hash": ai_result.proof_hash,
         },
     )
     db.add(sub_msg)
@@ -899,6 +923,10 @@ async def submit_project_work(
         "submission_id": str(submission.id),
         "ai_outcome": ai_result.outcome,
         "summary": ai_result.summary,
+        "confidence": ai_result.confidence,
+        "criteria_results": ai_result.criteria_results,
+        "sub_agents": ai_result.sub_agents,
+        "submission_proof_hash": ai_result.proof_hash,
     }
     verdict_msg = ChatMessage(
         project_id=project.id,

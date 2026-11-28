@@ -1,5 +1,27 @@
 export type UserRole = "CLIENT" | "FREELANCER";
 
+export type DeliverableArtifactKey =
+  | "test_link"
+  | "video_link"
+  | "build_filename"
+  | "comment";
+
+export interface DeliverableCriterion {
+  id: string;
+  label: string;
+  required_for_payout: boolean;
+  artifact_type: DeliverableArtifactKey;
+}
+
+export interface CriterionEvaluation {
+  criterion_id?: string;
+  criterion: string;
+  required_for_payout: boolean;
+  status: "PASSED" | "FAILED" | "PENDING";
+  score: number;
+  reason: string;
+}
+
 export interface UserProfile {
   user_id: number;
   email: string;
@@ -37,6 +59,8 @@ export interface Project {
   application_count?: number;
   has_applied?: boolean;
   my_application_status?: string | null;
+  deliverable_criteria?: DeliverableCriterion[];
+  acceptance_criteria?: string[];
 }
 
 export interface ProjectApplication {
@@ -57,6 +81,7 @@ export interface ProjectApplication {
 export interface ChatSummary {
   project_id: string;
   project_name: string;
+  project_description?: string | null;
   project_status: "OPEN" | "IN_PROGRESS" | "COMPLETED";
   payment_tkas: number;
   my_role_in_project: UserRole;

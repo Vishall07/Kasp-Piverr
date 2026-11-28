@@ -10,6 +10,15 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 24
     google_client_id: str = ""
 
+    # Multi-provider LLM Market Router keys (optional; falls back to deterministic verifier if unset)
+    llm_enabled: bool = True
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    gemini_api_key: str = ""
+    deepseek_api_key: str = ""
+    mistral_api_key: str = ""
+    openrouter_api_key: str = ""
+
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @property

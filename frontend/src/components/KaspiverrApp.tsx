@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
 import { AuthUser } from "./AuthCard";
 import { apiRequest, UserProfile } from "../lib/api";
-import ClientDashboard from "./ClientDashboard";
-import FreelancerDashboard from "./FreelancerDashboard";
+import ClientDashboard, { ClientTab } from "./ClientDashboard";
+import FreelancerDashboard, { FreelancerTab } from "./FreelancerDashboard";
+import { Navbar } from "./Navbar";
 import RoleSelect from "./RoleSelect";
+import { CLIENT_NAV, FREELANCER_NAV, Sidebar } from "./Sidebar";
+import { Button, Card } from "./ui";
 
 interface KaspiverrAppProps {
   user: AuthUser;
@@ -15,6 +18,10 @@ export default function KaspiverrApp({ user, token, onLogout }: KaspiverrAppProp
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const [clientTab, setClientTab] = useState<ClientTab>("wallet");
+  const [freelancerTab, setFreelancerTab] = useState<FreelancerTab>("profile");
+  const [badges, setBadges] = useState<Record<string, number>>({});
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -33,33 +40,34 @@ export default function KaspiverrApp({ user, token, onLogout }: KaspiverrAppProp
     loadProfile();
   }, [loadProfile]);
 
+  const handleCountsChange = useCallback((nextCounts: Record<string, number>) => {
+    setBadges((prev) => ({ ...prev, ...nextCounts }));
+  }, []);
+
   if (loading) {
     return (
-      <div className="kp-center">
-        <p className="muted">Loading Kaspiverr workspace...</p>
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F17] px-4 text-slate-300">
+        <div className="flex items-center gap-3 rounded-xl border border-[#1E293B] bg-[#131A26] px-5 py-3 text-sm">
+          <span className="h-2 w-2 animate-pulse rounded-full bg-[#49EACB]" />
+          Loading Kaspiverr workspace...
+        </div>
       </div>
     );
   }
 
   if (error || !profile) {
     return (
-      <div className="kp-center">
-        <div className="kp-panel kp-stack-sm" style={{ maxWidth: "420px", width: "100%" }}>
-          <h2 className="kp-title" style={{ color: "#ff7b72" }}>
-            Could not load profile
-          </h2>
-          <p className="muted" style={{ margin: 0 }}>
-            {error || "Unknown error"}
-          </p>
-          <div className="kp-row">
-            <button type="button" onClick={loadProfile} className="kp-btn kp-btn-primary kp-btn-sm">
-              Retry
-            </button>
-            <button type="button" onClick={onLogout} className="kp-btn kp-btn-secondary kp-btn-sm">
+      <div className="flex min-h-screen items-center justify-center bg-[#0B0F17] px-4">
+        <Card className="w-full max-w-md space-y-4">
+          <h2 className="text-lg font-bold text-rose-400">Could not load profile</h2>
+          <p className="text-sm text-slate-400">{error || "Unknown error"}</p>
+          <div className="flex items-center gap-2.5">
+            <Button onClick={loadProfile}>Retry</Button>
+            <Button tone="ghost" onClick={onLogout}>
               Log Out
-            </button>
+            </Button>
           </div>
-        </div>
+        </Card>
       </div>
     );
   }
@@ -75,32 +83,66 @@ export default function KaspiverrApp({ user, token, onLogout }: KaspiverrAppProp
     );
   }
 
+  const displayName = user.name || user.email;
+  const isClient = profile.role === "CLIENT";
+
   return (
-    <div className="kp-page">
-      <header className="kp-header">
-        <div className="kp-header-inner">
-          <div className="kp-brand-group">
-            <span className="kp-brand">Kaspiverr</span>
-            <span className="kp-badge kp-badge-teal">{profile.role}</span>
-            <span className="muted">Kaspa Testnet-10 Micro-Freelancing</span>
-          </div>
+    <div className="flex min-h-screen flex-col bg-[#0B0F17] text-slate-100">
+      <Navbar
+        userName={displayName}
+        profile={profile}
+        onOpenWallet={() => (isClient ? setClientTab("wallet") : setFreelancerTab("profile"))}
+        onLogout={onLogout}
+      />
 
-          <div className="kp-header-actions">
-            <span className="kp-user-pill">{user.name || user.email}</span>
-            <button type="button" onClick={onLogout} className="kp-btn kp-btn-secondary kp-btn-sm">
-              Log Out
-            </button>
-          </div>
-        </div>
-      </header>
-
-      <main className="kp-main">
-        {profile.role === "CLIENT" ? (
-          <ClientDashboard token={token} profile={profile} onProfileChange={setProfile} />
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1 flex-col lg:flex-row">
+        {isClient ? (
+          <Sidebar
+            profile={profile}
+            userName={displayName}
+            items={CLIENT_NAV}
+            activeTab={clientTab}
+            onSelectTab={setClientTab}
+            badges={badges}
+          />
         ) : (
-          <FreelancerDashboard token={token} profile={profile} onProfileChange={setProfile} />
+          <Sidebar
+            profile={profile}
+            userName={displayName}
+            items={FREELANCER_NAV}
+            activeTab={freelancerTab}
+            onSelectTab={setFreelancerTab}
+            badges={badges}
+          />
         )}
-      </main>
+
+        <main className="min-w-0 flex-1 p-5 sm:p-6">
+          {isClient ? (
+            <ClientDashboard
+              token={token}
+              profile={profile}
+              activeTab={clientTab}
+              onSelectTab={setClientTab}
+              onProfileChange={setProfile}
+              onCountsChange={handleCountsChange}
+            />
+          ) : (
+            <FreelancerDashboard
+              token={token}
+              profile={profile}
+              activeTab={freelancerTab}
+              onSelectTab={setFreelancerTab}
+              onProfileChange={setProfile}
+              onCountsChange={handleCountsChange}
+            />
+          )}
+        </main>
+      </div>
+
+      <footer className="border-t border-[#1E293B] bg-[#0B0F17] px-6 py-3 text-center text-xs text-slate-500">
+        KAS-PIVERR · FastAPI + Kaspa Testnet-10 · Guardrail: confidence &lt; 0.80 or bounty &gt; 10
+        TKAS routes to <span className="font-mono text-[#8B5CF6]">NEEDS_HUMAN_APPROVAL</span>
+      </footer>
     </div>
   );
 }
