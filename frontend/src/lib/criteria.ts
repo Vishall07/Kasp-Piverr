@@ -127,6 +127,7 @@ export interface SubAgentRun {
   provider: string;
   model: string;
   budget_share?: string;
+  est_cost_usd?: string;
   latency_ms?: number;
   used_llm?: boolean;
 }

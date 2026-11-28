@@ -1,5 +1,13 @@
 import { useState } from "react";
-import { CheckCircle2, Clock, ExternalLink, RefreshCw, ShieldCheck, ShieldAlert } from "lucide-react";
+import {
+  CheckCircle2,
+  Clock,
+  Download,
+  ExternalLink,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
 import { ChainVerificationResult, verifyTxOnTn10 } from "../lib/api";
 import { Badge, Button, CopyText } from "./ui";
 
@@ -49,6 +57,28 @@ export function PayoutReceiptCard({
     } finally {
       setVerifying(false);
     }
+  }
+
+  function handleDownloadProof() {
+    const payload = {
+      network: "kaspa-testnet-10",
+      settlement_mode: isLiveTn10 ? "TN10" : "SIMULATED",
+      tx_hash: txId,
+      amount_tkas: amountTkas ?? null,
+      from_address: fromAddress ?? null,
+      to_address: toAddress ?? null,
+      submission_proof_hash: submissionProofHash ?? null,
+      explorer_url: finalExplorerUrl,
+      chain_verification: verifyResult ?? null,
+      exported_at: new Date().toISOString(),
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `kaspa-tn10-proof-${txId.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -136,6 +166,16 @@ export function PayoutReceiptCard({
         >
           <RefreshCw className={`h-3.5 w-3.5 ${verifying ? "animate-spin" : ""}`} />
           {verifying ? "Checking TN10..." : "Verify on TN10"}
+        </Button>
+
+        <Button
+          type="button"
+          tone="ghost"
+          onClick={handleDownloadProof}
+          className="px-3 py-1.5 text-xs"
+        >
+          <Download className="h-3.5 w-3.5" />
+          Export Proof JSON
         </Button>
       </div>
 

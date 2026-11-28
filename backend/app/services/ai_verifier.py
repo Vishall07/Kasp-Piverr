@@ -231,9 +231,24 @@ async def verify_submission_with_orchestrator(
         )
 
     sub_agents = [
-        {"role": "Sub-Agent A · Draft/Classify", "budget_share": "10%", **sub_a_meta},
-        {"role": "Sub-Agent B · Criteria Verify", "budget_share": "30%", **sub_b_meta},
-        {"role": "Sub-Agent C · Verify/Reason", "budget_share": "60%", **sub_c_meta},
+        {
+            "role": "Sub-Agent A · Draft/Classify",
+            "budget_share": "10%",
+            "est_cost_usd": "$0.01",
+            **sub_a_meta,
+        },
+        {
+            "role": "Sub-Agent B · Criteria Verify",
+            "budget_share": "30%",
+            "est_cost_usd": "$0.06",
+            **sub_b_meta,
+        },
+        {
+            "role": "Sub-Agent C · Verify/Reason",
+            "budget_share": "60%",
+            "est_cost_usd": "$0.18",
+            **sub_c_meta,
+        },
     ]
 
     return AIVerificationResult(

@@ -101,29 +101,32 @@ export function SubmissionReviewPanel({
             Sub-Agent LLM Market Router
           </p>
           <div className="grid gap-2 sm:grid-cols-3">
-            {review.subAgents.map((agent, idx) => (
-              <div
-                key={idx}
-                className="rounded-lg border border-[#1E293B] bg-[#131A26] px-3 py-2 text-xs"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="truncate font-semibold text-slate-200">{agent.role}</span>
-                  {agent.budget_share && (
-                    <span className="font-mono text-[10px] text-[#49EACB]">
-                      {agent.budget_share}
+            {review.subAgents.map((agent, idx) => {
+              const fallbackCost = idx === 0 ? "$0.01" : idx === 1 ? "$0.06" : "$0.18";
+              const costLabel = agent.est_cost_usd || fallbackCost;
+              return (
+                <div
+                  key={idx}
+                  className="rounded-lg border border-[#1E293B] bg-[#131A26] px-3 py-2 text-xs"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate font-semibold text-slate-200">{agent.role}</span>
+                    <span className="rounded-full border border-[#49EACB]/30 bg-[#49EACB]/10 px-2 py-0.5 font-mono text-[10px] font-bold text-[#49EACB]">
+                      {costLabel}
+                      {agent.budget_share ? ` · ${agent.budget_share}` : ""}
                     </span>
-                  )}
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[11px]">
+                    <span className={agent.used_llm ? "text-[#10B981]" : "text-slate-400"}>
+                      {agent.model}
+                    </span>
+                    {typeof agent.latency_ms === "number" && agent.latency_ms > 0 && (
+                      <span className="text-slate-500">{agent.latency_ms}ms</span>
+                    )}
+                  </div>
                 </div>
-                <div className="mt-1 flex items-center justify-between gap-2 font-mono text-[11px]">
-                  <span className={agent.used_llm ? "text-[#10B981]" : "text-slate-400"}>
-                    {agent.model}
-                  </span>
-                  {typeof agent.latency_ms === "number" && agent.latency_ms > 0 && (
-                    <span className="text-slate-500">{agent.latency_ms}ms</span>
-                  )}
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
