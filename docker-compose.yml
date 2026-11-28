@@ -1,0 +1,86 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: kaspiverr-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-kaspa_user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kaspa_password}
+      POSTGRES_DB: ${POSTGRES_DB:-kas_piverr}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kaspa_user} -d ${POSTGRES_DB:-kas_piverr}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  kaspad:
+    image: kaspanet/rusty-kaspad:latest
+    container_name: kaspiverr-kaspad
+    restart: unless-stopped
+    command:
+      - kaspad
+      - --devnet
+      - --yes
+      - --nologfiles
+      - --disable-upnp
+      - --utxoindex
+      - --enable-unsynced-mining
+      - --rpclisten=0.0.0.0:16110
+      - --rpclisten-borsh=0.0.0.0:17110
+      - --rpclisten-json=0.0.0.0:18110
+    ports:
+      - "${KASPA_GRPC_PORT:-16110}:16110"
+      - "${KASPA_WRPC_BORSH_PORT:-17110}:17110"
+      - "${KASPA_WRPC_JSON_PORT:-18110}:18110"
+      - "${KASPA_P2P_PORT:-16111}:16111"
+    volumes:
+      - kaspad_data:/app/data
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: kaspiverr-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-kaspa_user}:${POSTGRES_PASSWORD:-kaspa_password}@postgres:5432/${POSTGRES_DB:-kas_piverr}
+      KASPA_WRPC_JSON_URL: ws://kaspad:18110
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:-dev-secret-change-me}
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    volumes:
+      - ./backend/app:/app/app
+      - ./backend/uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kaspad:
+        condition: service_started
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: kaspiverr-frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
+      VITE_API_PROXY_TARGET: http://backend:8000
+      VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
+    ports:
+      - "${FRONTEND_PORT:-5173}:5173"
+    volumes:
+      - ./frontend:/app
+      - /app/node_modules
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  kaspad_data:
